@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d3557">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="指示書を探す"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
+<script>window.APP_CFG={"api": "https://script.google.com/macros/s/AKfycbx_Jjl3Wxd9OB-EMujvaDqga1hagJeOtrfUcA3jV_a6irXw6duIWutGnLltRIuQnVrOPQ/exec", "login": "https://script.google.com/macros/s/AKfycbzmyY5XKzBmmtjSZ5VObuTdCgMAUT14yukVKUQA06BoPGi1HvzoB4p5dwis2IGi1q_d/exec", "loginCo": "https://script.google.com/a/macros/spmadoka.co.jp/s/AKfycbzmyY5XKzBmmtjSZ5VObuTdCgMAUT14yukVKUQA06BoPGi1HvzoB4p5dwis2IGi1q_d/exec"}</script><script src="shim.js"></script>
+<meta charset="utf-8">
+<!-- 作業指示書を探す（2026-12-08）。…/exec?v=find。中身は「指示書の中身」の表（QR入口.gs findInstructions）。選んだ物を …/exec?v=print&no=… で印刷する -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; background: #f3f4f6; color: #1f2328; font-size: 15px; }
+  header { background: #1d3557; color: #fff; padding: 12px 18px; display: flex; align-items: baseline; gap: 16px; }
+  header h1 { margin: 0; font-size: 20px; } header .s { font-size: 13px; opacity: .85; }
+  main { max-width: 1200px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .f { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .f label { display: flex; flex-direction: column; font-size: 12px; color: #555; gap: 3px; }
+  input, select { font-size: 16px; padding: 8px 10px; border: 1px solid #c5cad3; border-radius: 8px; }
+  #q { width: 320px; }
+  button { font-size: 15px; padding: 9px 14px; border-radius: 8px; border: 1px solid #c5cad3; background: #fff; cursor: pointer; }
+  button.go { background: #1d3557; color: #fff; border-color: #1d3557; font-weight: 700; }
+  button:disabled { opacity: .45; cursor: default; }
+  .quick { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .quick button { font-size: 13px; padding: 6px 10px; }
+  .bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; }
+  .bar .n { color: #555; font-size: 13px; }
+  .bar .sp { flex: 1; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { padding: 8px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+  th { font-size: 12px; color: #555; background: #f8f9fb; white-space: nowrap; }
+  td.no { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.d { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.t { max-width: 360px; }
+  td.t .c { color: #555; font-size: 13px; }
+  tr:hover td { background: #f6f8ff; }
+  tr.sel td { background: #eef3ff; }
+  .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 1px 5px; border: 1px solid #c5cad3; color: #555; }
+  .tag.ok { border-color: #16632f; color: #16632f; }
+  .empty { padding: 24px; text-align: center; color: #777; }
+  .err { color: #b3261e; }
+  input[type=checkbox] { width: 18px; height: 18px; }
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 0;max-width:1100px;margin:0 auto}
+.tabs button{flex:none;border:1px solid #c9d3e0;background:#fff;border-radius:999px;padding:8px 14px;font-size:15px;cursor:pointer}
+.tabs button.on{background:#1f3a5f;color:#fff;border-color:#1f3a5f;font-weight:600}
+</style>
+<title>作業指示書を探す</title>
+</head>
+<body>
+<header><h1>作業指示書を探す</h1><div class="s" id="upd"></div></header>
+<nav class="tabs" id="tabs" aria-label="担当営業"></nav>
+<main>
+  <div class="card">
+    <div class="f">
+      <label>言葉（番号・得意先・件名・営業・納品先。空白で区切ると全部を含む物）<input id="q" placeholder="例）105886　／　イオン 看板"></label>
+      <label>日付<select id="by"><option>受注日</option><option>完了予定</option></select></label>
+      <label>から<input type="date" id="from"></label>
+      <label>まで<input type="date" id="to"></label>
+      <button class="go" id="go">探す</button>
+    </div>
+    <div class="quick">
+      <button data-q="today">今日 受注</button>
+      <button data-q="week">この7日 受注</button>
+      <button data-q="due">今日〜7日後が完了予定</button>
+      <button data-q="clear">条件を消す</button>
+    </div>
+  </div>
+  <div class="card bar">
+    <label><input type="checkbox" id="all"> 全部選ぶ</label>
+    <span class="n" id="cnt"></span><span class="sp"></span>
+    <button class="go" id="pr" disabled>選んだ指示書を印刷</button>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden"><div id="list"><div class="empty">条件を入れて「探す」</div></div></div>
+</main>
+<script>
+var BASE = "https://script.google.com/a/macros/spmadoka.co.jp/s/AKfycby-XQgupFn0JTWUSjZ7fOyLHqWmg3gZo1ANRYMBU0erWhiuHe7l1N69kaiMj2PWK6pFAA/exec";
+var isGas = typeof google !== 'undefined' && google.script && google.script.run;
+var ROWS = [], SEL = {};
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function ymd(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function md(s){ return s ? s.slice(5).replace('-','/') : ''; }
+function run(fn,args,ok,ng){
+  if (isGas) { var r=google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){ ng((e&&e.message)||String(e)); }); r[fn].apply(r,args); }
+  else if (window.MOCK_FIND) ok(window.MOCK_FIND(args[0])); else ng('Apps Script の外では動きません');
+}
+function search(){
+  var p = { q: $('q').value, by: $('by').value, from: $('from').value, to: $('to').value, sales: SALES };
+  $('list').innerHTML = '<div class="empty">探しています…</div>';
+  run('findInstructions',[p],draw,function(m){ $('list').innerHTML='<div class="empty err">'+esc(m)+'</div>'; });
+}
+function draw(res){
+  ROWS = res.rows || []; SEL = {};
+  if (res.salesList && !TABS_DRAWN) drawTabs(res.salesList);
+  if (res.updated) $('upd').textContent = '中身の更新 '+res.updated+'（SignJobs から1分ごと）';
+  if (!ROWS.length) { $('list').innerHTML='<div class="empty">見つかりませんでした</div>'; count(); return; }
+  var h = '<table><tr><th></th><th>指示書</th><th>得意先・件名</th><th>営業</th><th>受注</th><th>完了予定</th><th>出荷予定</th><th>出荷方法</th><th>工程</th><th>図</th></tr>';
+  ROWS.forEach(function(r,i){
+    h += '<tr data-i="'+i+'"><td><input type="checkbox" data-i="'+i+'"></td><td class="no">'+esc(r.no)+(r.eda?'-'+esc(r.eda):'')+'</td>'+
+      '<td class="t">'+esc(r.title||'（件名なし）')+'<div class="c">'+esc(r.client)+'</div></td><td>'+esc(r.sales)+'</td>'+
+      '<td class="d">'+md(r.ordered)+'</td><td class="d">'+md(r.due)+'</td><td class="d">'+md(r.ship)+'</td><td>'+esc(r.method)+'</td>'+
+      '<td class="d">'+(r.steps||'')+'</td><td>'+(r.drawn?'<span class="tag ok">あり</span>':'<span class="tag">なし</span>')+'</td></tr>';
+  });
+  $('list').innerHTML = h + '</table>' + (res.total > ROWS.length ? '<div class="empty">ほか '+(res.total-ROWS.length)+' 件。条件をしぼってください</div>' : '');
+  $('all').checked = false; count();
+}
+function count(){
+  var n = Object.keys(SEL).length;
+  $('cnt').textContent = (ROWS.length ? ROWS.length+' 件見つかりました。' : '') + (n ? n+' 件選んでいます' : '');
+  $('pr').disabled = !n; $('pr').textContent = n ? '選んだ '+n+' 件を印刷' : '選んだ指示書を印刷';
+}
+$('list').addEventListener('click', function(e){
+  var tr = e.target.closest('tr[data-i]'); if (!tr) return;
+  var i = +tr.getAttribute('data-i'), cb = tr.querySelector('input');
+  if (e.target !== cb) cb.checked = !cb.checked;
+  if (cb.checked) SEL[i] = 1; else delete SEL[i];
+  tr.classList.toggle('sel', cb.checked); count();
+});
+$('all').onchange = function(){
+  var on = this.checked; SEL = {};
+  [].forEach.call(document.querySelectorAll('tr[data-i]'), function(tr){ var cb=tr.querySelector('input'); cb.checked=on; tr.classList.toggle('sel',on); if(on) SEL[tr.getAttribute('data-i')]=1; });
+  count();
+};
+$('pr').onclick = function(){
+  var nos = Object.keys(SEL).map(function(i){ return ROWS[i].no; }).filter(function(v,i,a){ return a.indexOf(v)===i; });
+  if (nos.length > 30) { alert('一度に印刷できるのは30件までです（'+nos.length+'件選んでいます）'); return; }
+  window.open(BASE+'?v=print&no='+nos.join(','), '_blank');
+};
+// 12/21 担当営業のタブ：選んだ営業の指示書を、新しく作った順（指示書番号の大きい順）に並べる。選んだタブは次に開いた時も残す
+var SALES = '', TABS_DRAWN = false;
+try { SALES = localStorage.getItem('shiji_sales') || ''; } catch (e) {}
+function drawTabs(list){
+  TABS_DRAWN = true;
+  if (SALES && list.indexOf(SALES) < 0) list = list.concat([SALES]);
+  $('tabs').innerHTML = [''].concat(list).map(function(s){ return '<button type="button" data-s="'+esc(s)+'"'+(s===SALES?' class="on"':'')+'>'+esc(s||'すべて')+'</button>'; }).join('');
+}
+$('tabs').addEventListener('click', function(e){
+  var b = e.target.closest('button[data-s]'); if (!b) return;
+  SALES = b.getAttribute('data-s');
+  try { localStorage.setItem('shiji_sales', SALES); } catch (e2) {}
+  [].forEach.call($('tabs').querySelectorAll('button'), function(x){ x.classList.toggle('on', x === b); });
+  search();
+});
+$('go').onclick = search;
+search(); // 開いたらすぐ、選んでいる営業の新しい順に並べる
+$('q').addEventListener('keydown', function(e){ if (e.key==='Enter') search(); });
+[].forEach.call(document.querySelectorAll('.quick button'), function(b){
+  b.onclick = function(){
+    var t = new Date(), k = b.getAttribute('data-q'), add = function(n){ var d=new Date(t); d.setDate(d.getDate()+n); return ymd(d); };
+    if (k==='clear') { $('q').value=''; $('from').value=''; $('to').value=''; $('by').value='受注日'; return; }
+    $('q').value=''; $('by').value = k==='due' ? '完了予定' : '受注日';
+    $('from').value = k==='today' ? ymd(t) : k==='week' ? add(-6) : ymd(t);
+    $('to').value = k==='due' ? add(7) : ymd(t);
+    search();
+  };
+});
+</script>
+</body>
+</html>
