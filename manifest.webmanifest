@@ -1,7 +1,7 @@
 {
  "name": "作業指示書を探す",
  "short_name": "指示書",
- "id": "./",
+ "id": "/shiji-app/",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
