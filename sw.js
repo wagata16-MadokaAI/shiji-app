@@ -1,5 +1,5 @@
 /* 指示書を探すアプリ：画面の部品だけを手元に置く（データは置かない）。画面は毎回新しい物を取りに行き、つながらない時だけ手元の物を出す */
-var C = 'shiji-app-v3';
+var C = 'shiji-app-v4';
 var SHELL = ['./', './index.html', './shim.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(C).then(function (c) { return c.addAll(SHELL); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('shiji-app-') === 0 && k !== C; }).map(function (k) { return caches.delete(k); })); })); self.clients.claim(); });

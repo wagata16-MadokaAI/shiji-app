@@ -23,6 +23,7 @@
   #q { width: 320px; }
   button { font-size: 15px; padding: 9px 14px; border-radius: 8px; border: 1px solid #c5cad3; background: #fff; cursor: pointer; }
   button.go { background: #1d3557; color: #fff; border-color: #1d3557; font-weight: 700; }
+  button.go2 { border: 2px solid #1d3557; color: #1d3557; font-weight: 700; }
   button:disabled { opacity: .45; cursor: default; }
   .quick { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
   .quick button { font-size: 13px; padding: 6px 10px; }
@@ -40,6 +41,13 @@
   tr.sel td { background: #eef3ff; }
   .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 1px 5px; border: 1px solid #c5cad3; color: #555; }
   .tag.ok { border-color: #16632f; color: #16632f; }
+  /* 送り先枠（12/23 試作）：送り先の要確認 */
+  .tag.ask { border-color: #b8500f; background: #fdeee0; color: #8a3b08; font-weight: 700; } .tag.sok { border-color: #16632f; color: #16632f; }
+  .why { font-size: 12px; color: #8a3b08; max-width: 210px; margin-top: 2px; }
+  #askOnly.on { background: #b8500f; color: #fff; border-color: #b8500f; }
+  #dlg { border: 0; border-radius: 12px; padding: 20px; width: min(560px, 94vw); } #dlg::backdrop { background: rgba(0,0,0,.45); }
+  #dlg h2 { margin: 0 0 8px; font-size: 19px; } #dlg ul { margin: 10px 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; } #dlg li { border-top: 1px solid #e5e7eb; padding: 8px 0; } #dlg p { font-size: 14px; line-height: 1.6; margin: 8px 0; }
+  #dlg .b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .empty { padding: 24px; text-align: center; color: #777; }
   .err { color: #b3261e; }
   input[type=checkbox] { width: 18px; height: 18px; }
@@ -70,11 +78,13 @@
   </div>
   <div class="card bar">
     <label><input type="checkbox" id="all"> 全部選ぶ</label>
-    <span class="n" id="cnt"></span><span class="sp"></span>
-    <button class="go" id="pr" disabled>選んだ指示書を印刷</button>
+    <span class="n" id="cnt"></span><button type="button" id="askOnly" hidden></button><span class="sp"></span>
+    <span class="n" id="prN">印刷する指示書を選ぶ</span><button class="go2" id="pr" disabled>通常版で印刷</button><button class="go" id="prS" disabled>送り先枠つきで印刷</button>
   </div>
   <div class="card" style="padding:0;overflow:hidden"><div id="list"><div class="empty">条件を入れて「探す」</div></div></div>
 </main>
+<dialog id="dlg" aria-labelledby="dlgT"><h2 id="dlgT"></h2><p>SignJobs で送り先を書き足すと、1〜2分でここに反映されます。</p><ul id="dlgL"></ul>
+  <div class="b"><button type="button" class="go" id="dlgOk"></button><button type="button" id="dlgAll">このまま全部印刷</button><button type="button" id="dlgNo">やめる</button></div></dialog>
 <script>
 var BASE = "https://script.google.com/a/macros/spmadoka.co.jp/s/AKfycby-XQgupFn0JTWUSjZ7fOyLHqWmg3gZo1ANRYMBU0erWhiuHe7l1N69kaiMj2PWK6pFAA/exec";
 var isGas = typeof google !== 'undefined' && google.script && google.script.run;
@@ -85,7 +95,7 @@ function ymd(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'
 function md(s){ return s ? s.slice(5).replace('-','/') : ''; }
 function run(fn,args,ok,ng){
   if (isGas) { var r=google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){ ng((e&&e.message)||String(e)); }); r[fn].apply(r,args); }
-  else if (window.MOCK_FIND) ok(window.MOCK_FIND(args[0])); else ng('Apps Script の外では動きません');
+  else if (window.MOCK_FIND) ok(fn==='getSeisho'?window.MOCK_SEI(args[0]):window.MOCK_FIND(args[0])); else ng('Apps Script の外では動きません');
 }
 function search(){
   var p = { q: $('q').value, by: $('by').value, from: $('from').value, to: $('to').value, sales: SALES };
@@ -93,7 +103,7 @@ function search(){
   run('findInstructions',[p],draw,function(m){ $('list').innerHTML='<div class="empty err">'+esc(m)+'</div>'; });
 }
 function draw(res){
-  ROWS = res.rows || []; SEL = {};
+  ROWS = res.rows || []; SEL = {}; SEI = {}; ASK = false; $('askOnly').hidden = true;
   if (res.salesList && !TABS_DRAWN) drawTabs(res.salesList);
   if (res.updated) $('upd').textContent = '中身の更新 '+res.updated+'（SignJobs から1分ごと）';
   if (!ROWS.length) { $('list').innerHTML='<div class="empty">見つかりませんでした</div>'; count(); return; }
@@ -101,16 +111,37 @@ function draw(res){
   ROWS.forEach(function(r,i){
     h += '<tr data-i="'+i+'"><td><input type="checkbox" data-i="'+i+'"></td><td class="no">'+esc(r.no)+(r.eda?'-'+esc(r.eda):'')+'</td>'+
       '<td class="t">'+esc(r.title||'（件名なし）')+'<div class="c">'+esc(r.client)+'</div></td><td>'+esc(r.sales)+'</td>'+
-      '<td class="d">'+md(r.ordered)+'</td><td class="d">'+md(r.due)+'</td><td class="d">'+md(r.ship)+'</td><td>'+esc(r.method)+'</td>'+
+      '<td class="d">'+md(r.ordered)+'</td><td class="d">'+md(r.due)+'</td><td class="d">'+md(r.ship)+'</td><td>'+esc(r.method)+'<div data-sei="'+esc(r.no)+'"></div></td>'+
       '<td class="d">'+(r.steps||'')+'</td><td>'+(r.drawn?'<span class="tag ok">あり</span>':'<span class="tag">なし</span>')+'</td></tr>';
   });
   $('list').innerHTML = h + '</table>' + (res.total > ROWS.length ? '<div class="empty">ほか '+(res.total-ROWS.length)+' 件。条件をしぼってください</div>' : '');
-  $('all').checked = false; count();
+  $('all').checked = false; count(); loadSei(res.sei);
 }
+/* 送り先枠：一覧を出した後で、送り先が決まるかを取りに行く。読めなくても、探す・印刷は今までどおり */
+var SEI = {}, ASK = false, SEI_SEQ = 0;
+function loadSei(got){
+  var me = ++SEI_SEQ;
+  var show=function(m){
+    if (me !== SEI_SEQ) return;
+    SEI = m || {}; var n = 0;
+    [].forEach.call(document.querySelectorAll('[data-sei]'),function(el){
+      var s = SEI[el.getAttribute('data-sei')]; if (!s) return;
+      if (s.state==='ask') { n++; el.innerHTML = '<span class="tag ask">送り先 要確認</span><div class="why">'+esc(s.why)+'</div>'; }
+      else el.innerHTML = '<span class="tag sok">送り先 OK</span>';
+    });
+    $('askOnly').hidden = !n; $('askOnly').textContent = '送り先 要確認 '+n+' 件だけ見る'; $('askOnly').classList.remove('on');
+  };
+  if (got) show(got); else run('getSeisho',[ROWS.map(function(r){ return r.no; })],show,function(){});
+}
+$('askOnly').onclick = function(){
+  ASK = !ASK; this.classList.toggle('on', ASK); SEL = {}; $('all').checked = false;
+  [].forEach.call(document.querySelectorAll('tr[data-i]'),function(tr){ var s = SEI[ROWS[+tr.getAttribute('data-i')].no]; tr.hidden = ASK && !(s && s.state==='ask'); tr.classList.remove('sel'); tr.querySelector('input').checked = false; });
+  count();
+};
 function count(){
   var n = Object.keys(SEL).length;
   $('cnt').textContent = (ROWS.length ? ROWS.length+' 件見つかりました。' : '') + (n ? n+' 件選んでいます' : '');
-  $('pr').disabled = !n; $('pr').textContent = n ? '選んだ '+n+' 件を印刷' : '選んだ指示書を印刷';
+  $('pr').disabled = $('prS').disabled = !n; $('prN').textContent = n ? '選んだ '+n+' 件を' : '印刷する指示書を選ぶ';
 }
 $('list').addEventListener('click', function(e){
   var tr = e.target.closest('tr[data-i]'); if (!tr) return;
@@ -121,14 +152,26 @@ $('list').addEventListener('click', function(e){
 });
 $('all').onchange = function(){
   var on = this.checked; SEL = {};
-  [].forEach.call(document.querySelectorAll('tr[data-i]'), function(tr){ var cb=tr.querySelector('input'); cb.checked=on; tr.classList.toggle('sel',on); if(on) SEL[tr.getAttribute('data-i')]=1; });
+  [].forEach.call(document.querySelectorAll('tr[data-i]'), function(tr){ if(tr.hidden) return; var cb=tr.querySelector('input'); cb.checked=on; tr.classList.toggle('sel',on); if(on) SEL[tr.getAttribute('data-i')]=1; });
   count();
 };
-$('pr').onclick = function(){
+// 12/24：通常版（今までの紙）か、送り先枠つき（送り先・送り主・控えの枠つき）かを選んで印刷する
+$('pr').onclick = function(){ goPrint(''); };
+$('prS').onclick = function(){ goPrint('sei'); };
+function goPrint(form){
   var nos = Object.keys(SEL).map(function(i){ return ROWS[i].no; }).filter(function(v,i,a){ return a.indexOf(v)===i; });
   if (nos.length > 30) { alert('一度に印刷できるのは30件までです（'+nos.length+'件選んでいます）'); return; }
-  window.open(BASE+'?v=print&no='+nos.join(','), '_blank');
-};
+  var bad = nos.filter(function(n){ return SEI[n] && SEI[n].state==='ask'; }), good = nos.filter(function(n){ return bad.indexOf(n) < 0; });
+  if (!bad.length) return openPrint(nos, form);
+  $('dlgT').textContent = '送り先の確認をお願いしたい指示書が '+bad.length+' 件あります';
+  $('dlgL').innerHTML = bad.map(function(n){ return '<li><b>'+esc(n)+'</b><br>'+esc(SEI[n].why)+'</li>'; }).join('');
+  $('dlgOk').hidden = !good.length; $('dlgOk').textContent = '確認が要らない '+good.length+' 件だけ印刷';
+  $('dlgOk').onclick = function(){ $('dlg').close(); openPrint(good, form); };
+  $('dlgAll').onclick = function(){ $('dlg').close(); openPrint(nos, form); };
+  $('dlg').showModal();
+}
+$('dlgNo').onclick = function(){ $('dlg').close(); };
+function openPrint(nos, form){ window.open(BASE+'?v=print&no='+nos.join(',')+(form?'&f='+form:''), '_blank'); }
 // 12/21 担当営業のタブ：選んだ営業の指示書を、新しく作った順（指示書番号の大きい順）に並べる。選んだタブは次に開いた時も残す
 var SALES = '', TABS_DRAWN = false;
 try { SALES = localStorage.getItem('shiji_sales') || ''; } catch (e) {}
