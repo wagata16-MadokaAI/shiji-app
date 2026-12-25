@@ -54,6 +54,7 @@
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 0;max-width:1100px;margin:0 auto}
 .tabs button{flex:none;border:1px solid #c9d3e0;background:#fff;border-radius:999px;padding:8px 14px;font-size:15px;cursor:pointer}
 .tabs button.on{background:#1f3a5f;color:#fff;border-color:#1f3a5f;font-weight:600}
+@media(min-width:700px){.tabs{flex-wrap:wrap}}
 </style>
 <title>作業指示書を探す</title>
 </head>
@@ -101,11 +102,17 @@ function run(fn,args,ok,ng){
 var LAST = 0;
 // 12/25：日付が入っている間だけ「日付を消す」を出す。押すと日付だけ消して探し直す（言葉はそのまま）
 function nod(){ $('nodate').hidden = !$('from').value && !$('to').value; }
-function search(){
+// 12/25：タブの中を言葉で探して0件なら、全員から探し直す（NOTE に元のタブの名前）
+var NOTE = '';
+function search(){ NOTE = ''; find(SALES); }
+function find(sales){
   LAST = Date.now(); nod();
-  var p = { q: $('q').value, by: $('by').value, from: $('from').value, to: $('to').value, sales: SALES };
+  var p = { q: $('q').value, by: $('by').value, from: $('from').value, to: $('to').value, sales: sales };
   $('list').innerHTML = '<div class="empty">探しています…</div>';
-  run('findInstructions',[p],draw,function(m){ $('list').innerHTML='<div class="empty err">'+esc(m)+'</div>'; });
+  run('findInstructions',[p],function(res){
+    if (sales && p.q.trim() && !(res.rows||[]).length) { NOTE = sales; find(''); return; }
+    draw(res);
+  },function(m){ $('list').innerHTML='<div class="empty err">'+esc(m)+'</div>'; });
 }
 function draw(res){
   ROWS = res.rows || []; SEL = {}; SEI = {}; ASK = false; $('askOnly').hidden = true;
@@ -115,7 +122,7 @@ function draw(res){
   var h = '<table><tr><th></th><th>指示書</th><th>得意先・件名</th><th>更新日時 ▼</th><th>営業</th><th>受注</th><th>完了予定</th><th>出荷予定</th><th>出荷方法</th><th>工程</th><th>図</th></tr>';
   ROWS.forEach(function(r,i){
     h += '<tr data-i="'+i+'"><td><input type="checkbox" data-i="'+i+'"></td><td class="no">'+esc(r.no)+(r.eda?'-'+esc(r.eda):'')+'</td>'+
-      '<td class="t">'+esc(r.title||'（件名なし）')+'<div class="c">'+esc(r.client)+'</div></td><td class="d"><b>'+md(String(r.kaita||'').slice(0,10))+'</b> '+esc(String(r.kaita||'').slice(11))+'</td><td class="d">'+esc(r.sales)+'</td>'+
+      '<td class="t">'+esc(r.title||'（件名なし）')+'<div class="c">'+esc(r.client)+'</div></td><td class="d"><b>'+md(String(r.kaita||'').slice(0,10))+'</b> '+esc(String(r.kaita||'').slice(11))+'</td><td class="d">'+esc(r.sales)+(r.by && r.by!==r.sales ? '<div class="c">記入 '+esc(r.by)+'</div>' : '')+'</td>'+
       '<td class="d">'+md(r.ordered)+'</td><td class="d">'+md(r.due)+'</td><td class="d">'+md(r.ship)+'</td><td>'+esc(r.method)+'<div data-sei="'+esc(r.no)+'"></div></td>'+
       '<td class="d">'+(r.steps||'')+'</td><td>'+(r.drawn?'<span class="tag ok">あり</span>':'<span class="tag">なし</span>')+'</td></tr>';
   });
@@ -145,7 +152,7 @@ $('askOnly').onclick = function(){
 };
 function count(){
   var n = Object.keys(SEL).length;
-  $('cnt').textContent = (ROWS.length ? ROWS.length+' 件見つかりました。' : '') + (n ? n+' 件選んでいます' : '');
+  $('cnt').textContent = (ROWS.length ? ROWS.length+' 件見つかりました。'+(NOTE ? NOTE+'さんの分には無かったので、全員から探しました。' : '') : '') + (n ? n+' 件選んでいます' : '');
   $('pr').disabled = $('prS').disabled = !n; $('prN').textContent = n ? '選んだ '+n+' 件を' : '印刷する指示書を選ぶ';
 }
 $('list').addEventListener('click', function(e){
