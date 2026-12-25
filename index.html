@@ -64,14 +64,15 @@
   <div class="card">
     <div class="f">
       <label>言葉（番号・得意先・件名・営業・納品先。空白で区切ると全部を含む物）<input id="q" placeholder="例）105886　／　イオン 看板"></label>
-      <label>日付<select id="by"><option>書いた日</option><option>受注日</option><option>完了予定</option></select></label>
+      <label>日付<select id="by"><option value="書いた日">更新日</option><option>受注日</option><option>完了予定</option></select></label>
       <label>から<input type="date" id="from"></label>
       <label>まで<input type="date" id="to"></label>
       <button class="go" id="go">探す</button>
+      <button id="nodate" hidden>日付を消す</button>
     </div>
     <div class="quick">
-      <button data-q="today">今日 書いた</button>
-      <button data-q="week">この7日に書いた</button>
+      <button data-q="today">今日 更新</button>
+      <button data-q="week">この7日に更新</button>
       <button data-q="due">今日〜7日後が完了予定</button>
       <button data-q="clear">条件を消す</button>
     </div>
@@ -98,8 +99,10 @@ function run(fn,args,ok,ng){
   else if (window.MOCK_FIND) ok(fn==='getSeisho'?window.MOCK_SEI(args[0]):window.MOCK_FIND(args[0])); else ng('Apps Script の外では動きません');
 }
 var LAST = 0;
+// 12/25：日付が入っている間だけ「日付を消す」を出す。押すと日付だけ消して探し直す（言葉はそのまま）
+function nod(){ $('nodate').hidden = !$('from').value && !$('to').value; }
 function search(){
-  LAST = Date.now();
+  LAST = Date.now(); nod();
   var p = { q: $('q').value, by: $('by').value, from: $('from').value, to: $('to').value, sales: SALES };
   $('list').innerHTML = '<div class="empty">探しています…</div>';
   run('findInstructions',[p],draw,function(m){ $('list').innerHTML='<div class="empty err">'+esc(m)+'</div>'; });
@@ -108,8 +111,8 @@ function draw(res){
   ROWS = res.rows || []; SEL = {}; SEI = {}; ASK = false; $('askOnly').hidden = true;
   if (res.salesList && !TABS_DRAWN) drawTabs(res.salesList);
   if (res.updated) $('upd').textContent = '中身の更新 '+res.updated+'（SignJobs から1分ごと）';
-  if (!ROWS.length) { $('list').innerHTML='<div class="empty">見つかりませんでした</div>'; count(); return; }
-  var h = '<table><tr><th></th><th>指示書</th><th>得意先・件名</th><th>書いた日時 ▼</th><th>営業</th><th>受注</th><th>完了予定</th><th>出荷予定</th><th>出荷方法</th><th>工程</th><th>図</th></tr>';
+  if (!ROWS.length) { $('list').innerHTML='<div class="empty">見つかりませんでした'+($('from').value||$('to').value?'<br>日付で絞り込んでいます。「日付を消す」を押すと、全部の日付から探します':'')+'</div>'; count(); return; }
+  var h = '<table><tr><th></th><th>指示書</th><th>得意先・件名</th><th>更新日時 ▼</th><th>営業</th><th>受注</th><th>完了予定</th><th>出荷予定</th><th>出荷方法</th><th>工程</th><th>図</th></tr>';
   ROWS.forEach(function(r,i){
     h += '<tr data-i="'+i+'"><td><input type="checkbox" data-i="'+i+'"></td><td class="no">'+esc(r.no)+(r.eda?'-'+esc(r.eda):'')+'</td>'+
       '<td class="t">'+esc(r.title||'（件名なし）')+'<div class="c">'+esc(r.client)+'</div></td><td class="d"><b>'+md(String(r.kaita||'').slice(0,10))+'</b> '+esc(String(r.kaita||'').slice(11))+'</td><td class="d">'+esc(r.sales)+'</td>'+
@@ -174,7 +177,7 @@ function goPrint(form){
 }
 $('dlgNo').onclick = function(){ $('dlg').close(); };
 function openPrint(nos, form){ window.open(BASE+'?v=print&no='+nos.join(',')+(form?'&f='+form:''), '_blank'); }
-// 12/21 担当営業のタブ：選んだ営業の指示書を、書いた順（SignJobs で最後に書いた日時の新しい順。12/25）に並べる。選んだタブは次に開いた時も残す
+// 12/21 担当営業のタブ：選んだ営業の指示書を、更新順（SignJobs で営業が最後に保存した日時の新しい順。12/25）に並べる。選んだタブは次に開いた時も残す
 var SALES = '', TABS_DRAWN = false;
 try { SALES = localStorage.getItem('shiji_sales') || ''; } catch (e) {}
 function drawTabs(list){
@@ -190,7 +193,9 @@ $('tabs').addEventListener('click', function(e){
   search();
 });
 $('go').onclick = search;
-search(); // 開いたらすぐ、選んでいる営業の書いた順に並べる
+['from','to'].forEach(function(k){ $(k).addEventListener('input', nod); });
+$('nodate').addEventListener('click', function(){ $('from').value=''; $('to').value=''; $('by').value='書いた日'; search(); });
+search(); // 開いたらすぐ、選んでいる営業の更新順に並べる
 // 12/25：開いたままの画面に戻ってきた時、1分以上たっていれば読み直す（選んでいる途中・確認の窓が出ている時は読み直さない）
 function back(){ if (!document.hidden && Date.now() - LAST > 60000 && !Object.keys(SEL).length && !$('dlg').open) search(); }
 document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
